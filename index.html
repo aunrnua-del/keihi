@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<title>経費入力</title>
+<style>
+:root{--ink:#1d2433;--sub:#626b7c;--line:#dde1e8;--bg:#f4f5f7;--card:#fff;--main:#1f5eff;--soft:#e9efff;--red:#c62f2f;--ok:#1b7a4b}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:520px;margin:0 auto;padding:16px 16px 48px}
+header p{margin:0;color:var(--sub);font-size:14px}
+h1{font-size:20px;line-height:1.4;margin:0 0 12px;overflow-wrap:anywhere}
+.total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--ink);padding:10px 0 16px}
+.total b{font-size:28px;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:48px;padding:8px 14px;cursor:pointer}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9db9ff;outline-offset:1px}
+.primary{background:var(--main);border-color:var(--main);color:#fff;font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two .primary{min-height:60px}
+.plain{border:0;background:none;color:var(--main);padding:8px 4px}
+.danger{color:var(--red)}
+h2{font-size:16px;margin:28px 0 8px}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:12px;overflow:hidden}
+li+li{border-top:1px solid var(--line)}
+li button,li>div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;text-align:left;border:0;border-radius:0;padding:12px 14px;background:none}
+li .t{overflow-wrap:anywhere}
+li .a{font-weight:700;font-variant-numeric:tabular-nums}
+li small{grid-column:1/-1;color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+.minus{color:var(--red)} .done{color:var(--ok)}
+.empty{background:var(--card);border-radius:12px;padding:20px 14px;color:var(--sub);margin:0}
+form{display:grid;gap:18px}
+label,.lab{display:block;font-weight:700;font-size:14px;margin-bottom:4px}
+.opt{font-weight:400;color:var(--sub)}
+input,select{font:inherit;color:inherit;width:100%;min-height:48px;padding:8px 12px;border:1px solid #b9c0cc;border-radius:10px;background:#fff;-webkit-appearance:none;appearance:none}
+input.big{font-size:26px;font-weight:700}
+input[type=checkbox]{-webkit-appearance:auto;appearance:auto;width:22px;min-height:22px;margin:0;flex:none}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400;font-size:16px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px}
+.chips [aria-pressed=true]{background:var(--soft);border-color:var(--main);color:var(--main);font-weight:700}
+.place{display:flex;gap:6px;margin-bottom:8px}
+.place button{flex:none;width:48px;padding:0}
+.hint{color:var(--sub);font-size:13px;margin:4px 0 0;overflow-wrap:anywhere}
+.box{background:var(--soft);border-radius:12px;padding:14px}
+.box b{font-size:22px}
+.toll{border-left:3px solid var(--main);padding:4px 0 4px 12px;margin:4px 0 14px;display:grid;gap:8px}
+.toll .hint{margin:0}
+.warn{color:var(--red);font-weight:700}
+.file{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px dashed #98a2b3;border-radius:10px;background:#fff;font-size:16px;font-weight:400;cursor:pointer;margin:0}
+.file input{position:absolute;opacity:0;width:1px;min-height:1px;height:1px;padding:0}
+.file:focus-within{outline:3px solid #9db9ff}
+#photo-view{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:8px}
+.msg{border-radius:10px;padding:10px 14px;margin:0 0 14px;background:#e4f4ec;color:var(--ok);font-weight:700}
+.err{background:#fdeaea;color:var(--red);margin:0}
+</style>
+</head>
+<body>
+<main>
+  <p id="loading">読み込んでいます…</p>
+  <p id="fatal" class="msg err" role="alert" hidden></p>
+
+  <section id="home" hidden>
+    <p id="notice" class="msg" role="status" hidden></p>
+    <header><p id="who"></p><h1 id="project"></h1></header>
+    <div class="total"><span>自分の経費の合計</span><b id="total"></b></div>
+    <p id="closed" class="msg err" hidden>この案件の受付は終わりました</p>
+    <div id="add" class="two">
+      <button class="primary" type="button" id="new-expense">経費を入力</button>
+      <button class="primary" type="button" id="new-distance">走行距離を入力</button>
+    </div>
+    <h2>入力したもの</h2>
+    <ul id="list"></ul>
+    <p id="empty" class="empty">まだありません。支払ったら、その場で入力してください。</p>
+  </section>
+
+  <section id="edit" hidden>
+    <button type="button" class="plain" id="back">← 戻る</button>
+    <h1 id="edit-title"></h1>
+    <form id="form" novalidate>
+      <div><label for="date">日付</label><input id="date" type="date"></div>
+
+      <div data-kind="expense"><label for="amount">金額（税込）</label><input id="amount" class="big" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+      <div data-kind="expense"><span class="lab" id="cat-lab">区分</span><div class="chips" id="cats" role="group" aria-labelledby="cat-lab"></div></div>
+      <div data-kind="expense"><label for="title">内容</label><input id="title" maxlength="100" autocomplete="off" placeholder="例：高速代、駐車料金、飲み物"></div>
+
+      <div data-kind="distance">
+        <span class="lab">走ったルート</span>
+        <p class="hint" id="place-hint" style="margin:0 0 8px">施設名か住所を入れてください。自宅など名称がない場所は、<b>郵便番号</b>を入れてください（例：900-0021）。</p>
+        <div id="places"></div>
+        <datalist id="known"></datalist>
+        <button type="button" class="plain" id="add-place">＋ 経由地を足す</button>
+        <label class="check"><input type="checkbox" id="round">往復</label>
+        <label class="check"><input type="checkbox" id="highway" checked>高速道路を使った</label>
+        <div id="toll-box" class="toll">
+          <label for="toll">高速代（実際に払った合計）</label><input id="toll" inputmode="numeric" autocomplete="off" placeholder="0">
+          <p class="hint">往復なら、行きと帰りの合計です。まだ分からないときは空欄でOK。あとから足せます。</p>
+          <div class="chips" id="pays" role="group" aria-label="高速代の払い方"></div>
+        </div>
+        <button type="button" id="calc" style="width:100%">距離を計算する</button>
+        <p class="hint" id="found"></p>
+      </div>
+      <div data-kind="distance" class="box">
+        <label for="km">距離（km）</label><input id="km" inputmode="decimal" autocomplete="off" placeholder="0.0">
+        <p class="hint">実際と違うときは直せます。</p>
+        <p style="margin:8px 0 0"><b id="km-yen">¥0</b> <span id="km-rate"></span></p>
+        <p class="hint" id="with-toll" hidden></p>
+      </div>
+
+      <div id="photo-box">
+        <label class="file"><span id="photo-label">レシートを撮る・選ぶ</span><input id="photo" type="file" accept="image/*"></label>
+        <img id="photo-view" alt="選んだレシート" hidden>
+      </div>
+      <div data-kind="expense" id="deduct-box">
+        <label for="deduct">ほかの人の分を立て替えた <span class="opt">（ふつうは「いいえ」）</span></label>
+        <select id="deduct"></select>
+        <p class="hint" id="deduct-hint" hidden></p>
+      </div>
+      <div><label for="memo">メモ <span class="opt">（なくてもOK）</span></label><input id="memo" maxlength="300" autocomplete="off"></div>
+
+      <p id="error" class="msg err" role="alert" hidden></p>
+      <button class="primary" id="save">登録する</button>
+      <button type="button" class="plain danger" id="del" hidden>この入力を消す</button>
+    </form>
+  </section>
+</main>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbyZEEn3hVmOI3BG1NnZPHRzUKyhzHTtPrAFv3WQvNoXAdbKkYvdbFms_4J1O0-YaVG4/exec';
+/* 鍵は # の後ろに置く。この部分はページの置き場所のサーバーには送られない */
+const TOKEN = (/^#t=([0-9a-f]{64})$/.exec(location.hash) || [])[1] || '';
+window.onhashchange = () => location.reload();
+const $ = id => document.getElementById(id);
+const yen = n => (n < 0 ? '-' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
+const half = s => s.replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+async function call(fn, arg) {
+  let r;
+  try {
+    const res = await fetch(API, { method: 'POST', credentials: 'omit', body: JSON.stringify({ fn, token: TOKEN, arg }) });
+    r = await res.json();
+  } catch (e) { throw new Error('通信できませんでした。電波のよい場所で、もう一度押してください'); }
+  if (r.ng) throw new Error(r.ng);
+  return r.ok;
+}
+const why = e => String((e && e.message) || e).replace(/^(Error|Exception):\s*/, '') || '通信できませんでした。もう一度押してください';
+let data, cur, busy = false;
+
+function show(id) { ['loading', 'fatal', 'home', 'edit'].forEach(x => $(x).hidden = x !== id); window.scrollTo(0, 0); }
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function today() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
+function uuid() {
+  const b = crypto.getRandomValues(new Uint8Array(16)), h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+}
+
+function home(message) {
+  $('who').textContent = data.name + 'さんの入力ページ';
+  $('project').textContent = data.project;
+  $('total').textContent = yen(data.total);
+  $('closed').hidden = data.open; $('add').hidden = !data.open;
+  $('notice').hidden = !message; $('notice').textContent = message || '';
+  $('empty').hidden = data.items.length > 0; $('list').hidden = !data.items.length;
+  $('list').replaceChildren(...data.items.map(i => {
+    const li = el('li'), edit = data.open && i.editable, box = el(edit ? 'button' : 'div');
+    if (edit) { box.type = 'button'; box.onclick = () => { const p = i.isToll ? data.items.find(x => x.id === i.id && !x.isToll) : i; open(p.km ? 'distance' : 'expense', p); }; }
+    box.append(el('span', 't', i.title), el('span', 'a' + (i.amount < 0 ? ' minus' : ''), yen(i.amount)));
+    const parts = [i.date.slice(5).replace('-', '/'), i.category];
+    if (i.amount < 0) parts.push(i.payer + 'さんが立て替え（差し引き）');
+    else if (i.deduct) parts.push(i.deduct + 'さんの分');
+    if (i.route && !i.isToll) parts.push(i.route);
+    if (i.receipt) parts.push('レシートあり');
+    const s = el('small', '', parts.join('・'));
+    if (i.tollLater) s.append('・', el('span', 'warn', '高速代が未入力'));
+    if (i.tollOnly && edit) s.append('・押すと足せます');
+    if (i.checked) s.append('・', el('span', 'done', '確認済み')); else if (edit) s.append('・押すと直せます');
+    box.append(s); li.append(box); return li;
+  }));
+  show('home');
+}
+
+function open(kind, item) {
+  cur = { kind, id: item ? item.id : uuid(), isNew: !item, category: item ? item.category : '', photo: '', manual: false, pay: item ? item.tollPay : '', tollOnly: Boolean(item && item.tollOnly) };
+  document.querySelectorAll('[data-kind]').forEach(n => n.hidden = n.dataset.kind !== kind);
+  $('edit-title').textContent = (kind === 'distance' ? '走行距離' : '経費') + (item ? 'を直す' : 'を入力');
+  $('date').value = item ? item.date : today();
+  $('amount').value = item ? item.amount.toLocaleString('ja-JP') : '';
+  $('title').value = item ? item.title : '';
+  $('memo').value = item ? item.memo : '';
+  $('photo').value = ''; $('photo-view').hidden = true;
+  $('photo-label').textContent = item && (kind === 'distance' ? item.tollReceipt : item.receipt) ? 'レシートあり（撮り直す）' : 'レシートを撮る・選ぶ';
+  $('cats').replaceChildren(...data.categories.map(c => {
+    const b = el('button', '', c); b.type = 'button'; b.setAttribute('aria-pressed', c === cur.category);
+    b.onclick = () => { cur.category = c; [...$('cats').children].forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    return b;
+  }));
+  $('deduct').replaceChildren(new Option('いいえ', ''), ...data.others.map(n => new Option(n + 'さんの分', n)));
+  $('deduct').value = item ? item.deduct : ''; deductHint();
+  $('deduct-box').hidden = kind !== 'expense' || !data.others.length;
+
+  let route = item ? item.route.replace('（距離は手入力）', '') : '';
+  $('round').checked = route.includes('（往復）');
+  $('highway').checked = !route.includes('（下道）');
+  route = route.replace('（往復）', '').replace('（下道）', '');
+  $('toll').value = item && item.toll ? item.toll.toLocaleString('ja-JP') : (item && kind === 'distance' && $('highway').checked && !item.tollLater ? '0' : '');
+  $('pays').replaceChildren(...['ETC', '現金など'].map(c => {
+    const b = el('button', '', c); b.type = 'button'; b.setAttribute('aria-pressed', c === cur.pay);
+    b.onclick = () => { cur.pay = c; [...$('pays').children].forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    return b;
+  }));
+  $('places').replaceChildren();
+  const ps = route ? route.split(' → ') : ['', ''];
+  while (ps.length < 2) ps.push('');
+  ps.forEach(p => addPlace(p)); namePlaces();
+  const known = new Set(data.items.flatMap(i => i.route.replace(/（(往復|下道|距離は手入力)）/g, '').split(' → ')).filter(Boolean));
+  $('known').replaceChildren(...[...known].map(k => new Option(k)));
+  $('km').value = item && item.km ? item.km : ''; $('found').textContent = '';
+  if (item && item.route.includes('（距離は手入力）')) cur.manual = true;
+  tollBox(); kmYen();
+  $('error').hidden = true; $('del').hidden = !item || cur.tollOnly; $('del').textContent = 'この入力を消す'; $('del').dataset.sure = '';
+  $('save').textContent = item ? '直して登録する' : '登録する';
+  show('edit');
+}
+
+function addPlace(v, before) {
+  const row = el('div', 'place'), i = el('input');
+  i.value = v; i.maxLength = 100; i.autocomplete = 'off'; i.setAttribute('list', 'known'); i.setAttribute('aria-describedby', 'place-hint'); i.oninput = routeChanged;
+  row.append(i);
+  $('places').insertBefore(row, before || null);
+}
+function namePlaces() {
+  const rows = [...$('places').children];
+  rows.forEach((r, n) => {
+    const via = n > 0 && n < rows.length - 1, i = r.querySelector('input');
+    const name = n === 0 ? '出発地' : via ? '経由地' : '到着地';
+    i.placeholder = name + '（施設名か郵便番号）'; i.setAttribute('aria-label', name);
+    const x = r.querySelector('button');
+    if (via && !x) { const b = el('button', '', '×'); b.type = 'button'; b.setAttribute('aria-label', 'この経由地を消す'); b.onclick = () => { r.remove(); namePlaces(); routeChanged(); }; r.append(b); }
+    if (!via && x) x.remove();
+  });
+  $('add-place').hidden = rows.length >= 8;
+}
+const places = () => [...$('places').querySelectorAll('input')].map(i => i.value.trim().replace(/→/g, ' ')).filter(Boolean);
+/* ルートを変えたら前の計算結果は使えないので消す（手で入れた距離は残す） */
+function routeChanged() { if (!cur.manual) { $('km').value = ''; kmYen(); } $('found').textContent = ''; }
+function kmYen() {
+  const km = Math.round(Number(half($('km').value)) * 10) / 10 || 0;
+  $('km-yen').textContent = yen(Math.round(km * data.rate));
+  $('km-rate').textContent = '（1kmあたり' + data.rate + '円）';
+  const toll = cur.kind === 'distance' && $('highway').checked ? num($('toll').value) || 0 : 0;
+  $('with-toll').hidden = !toll;
+  $('with-toll').textContent = '高速代 ' + yen(toll) + ' と合わせて ' + yen(Math.round(km * data.rate) + toll);
+}
+const num = s => Number(half(s).replace(/[,，¥￥円\s]/g, ''));
+/* 高速代の欄は「高速道路を使った」のときだけ出す。レシート欄はそのとき高速代の中に移す */
+function tollBox() {
+  const d = cur.kind === 'distance', on = d && $('highway').checked;
+  $('toll-box').hidden = !on;
+  if (on) $('toll-box').append($('photo-box')); else $('form').insertBefore($('photo-box'), $('deduct-box'));
+  $('photo-box').hidden = d && !on;
+  /* 距離が確認済みのときは、高速代だけ入力できる */
+  document.querySelectorAll('#date,#km,#memo,#round,#highway,#calc,#add-place,#places input,#places button').forEach(n => n.disabled = cur.tollOnly);
+}
+function deductHint() {
+  const n = $('deduct').value;
+  $('deduct-hint').hidden = !n;
+  $('deduct-hint').textContent = n ? 'この金額は自分の経費に足され、' + n + 'さんの経費から引かれます。例：' + n + 'さんの車のガソリン代を払ったとき' : '';
+}
+function fail(m) { $('error').textContent = m; $('error').hidden = false; $('error').scrollIntoView({ block: 'center' }); }
+async function run(btn, text, fn) {
+  if (busy) return; busy = true;
+  const old = btn.textContent; btn.textContent = text; $('error').hidden = true;
+  const all = [...document.querySelectorAll('#edit button,#edit input,#edit select')]; all.forEach(b => b.disabled = true);
+  try { await fn(); btn.textContent = old; } catch (e) { btn.textContent = old; all.forEach(b => b.disabled = false); fail(why(e)); }
+  all.forEach(b => b.disabled = false); if (cur) tollBox(); busy = false;
+}
+
+$('new-expense').onclick = () => open('expense');
+$('new-distance').onclick = () => open('distance');
+$('back').onclick = () => home();
+$('deduct').onchange = deductHint;
+$('add-place').onclick = () => { addPlace('', $('places').lastElementChild); namePlaces(); };
+$('round').onchange = routeChanged;
+$('highway').onchange = () => { tollBox(); routeChanged(); kmYen(); };
+$('toll').oninput = kmYen;
+$('km').oninput = () => { cur.manual = true; kmYen(); };
+['amount', 'toll'].forEach(k => $(k).onblur = () => { const n = num($(k).value); if (n) $(k).value = n.toLocaleString('ja-JP'); });
+
+$('calc').onclick = () => {
+  if (places().length < 2) return fail('出発地と到着地を入れてください');
+  run($('calc'), '計算しています…', async () => {
+    const r = await call('apiDistance', { places: places(), highway: $('highway').checked });
+    $('km').value = Math.round(r.km * ($('round').checked ? 2 : 1) * 10) / 10; cur.manual = false; kmYen();
+    $('found').textContent = '見つかった場所：' + r.found.join(' → ') + '（違うときは住所で入れ直してください）';
+  });
+};
+
+$('photo').onchange = async () => {
+  const f = $('photo').files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    cur.photo = c.toDataURL('image/jpeg', .8);
+    $('photo-view').src = cur.photo; $('photo-view').hidden = false; $('photo-label').textContent = '撮り直す'; $('error').hidden = true;
+  } catch (e) { fail('写真を読み込めませんでした。別の写真で試してください'); }
+  URL.revokeObjectURL(url);
+};
+
+$('form').onsubmit = ev => {
+  ev.preventDefault();
+  const p = { id: cur.id, kind: cur.kind, date: $('date').value, memo: $('memo').value };
+  if (!p.date) return fail('日付を入れてください');
+  if (cur.kind === 'distance') {
+    p.km = Number(half($('km').value));
+    if (!(p.km > 0)) return fail('「距離を計算する」を押すか、距離を入れてください');
+    if (places().length < 2) return fail('出発地と到着地を入れてください');
+    p.highway = $('highway').checked;
+    if (p.highway) {
+      const t = $('toll').value.trim(), n = num(t);
+      if (t && !(Number.isInteger(n) && n >= 0)) return fail('高速代を確認してください');
+      if (!t && (cur.photo || cur.tollOnly)) return fail('高速代の金額を入れてください');
+      if (n > 0 && !cur.pay) return fail('高速代の払い方（ETC・現金など）を選んでください');
+      p.toll = t ? n : ''; p.tollPay = cur.pay; p.photo = n > 0 ? cur.photo : '';
+    }
+    p.route = places().join(' → ') + ($('round').checked ? '（往復）' : '') + ($('highway').checked ? '' : '（下道）') + (cur.manual ? '（距離は手入力）' : '');
+  } else {
+    p.amount = num($('amount').value);
+    p.category = cur.category; p.title = $('title').value; p.deduct = $('deduct').value; p.photo = cur.photo;
+    if (!Number.isInteger(p.amount) || p.amount <= 0) return fail('金額を入れてください');
+    if (!p.category) return fail('区分を選んでください');
+    if (!p.title.trim()) return fail('内容を入れてください');
+  }
+  run($('save'), '登録しています…', async () => { data = await call('apiSave', p); home('登録しました'); });
+};
+$('del').onclick = () => {
+  if (!$('del').dataset.sure) { $('del').dataset.sure = '1'; $('del').textContent = '本当に消す（もう一度押す）'; return; }
+  run($('del'), '消しています…', async () => { data = await call('apiDelete', cur.id); home('消しました'); });
+};
+
+if (!TOKEN) { $('fatal').textContent = 'このリンクは使えません。届いた専用リンクを、最後まで切らずに開いてください'; show('fatal'); }
+else call('apiLoad').then(d => { data = d; home(); }, e => { $('fatal').textContent = why(e); show('fatal'); });
+</script>
+</body>
+</html>
