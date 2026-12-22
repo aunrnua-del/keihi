@@ -51,6 +51,9 @@ input[type=checkbox]{-webkit-appearance:auto;appearance:auto;width:22px;min-heig
 .box b{font-size:22px}
 .toll{border-left:3px solid var(--main);padding:4px 0 4px 12px;margin:4px 0 14px;display:grid;gap:8px}
 .toll .hint{margin:0}
+.toll .place{margin-bottom:8px}
+.toll .lab{margin:0}
+#tolls>:last-child{margin-bottom:0}
 .sum{margin:0;font-weight:700}
 .link{display:flex;align-items:center;min-height:44px;color:var(--main);font-weight:700}
 .warn{color:var(--red);font-weight:700}
@@ -97,13 +100,16 @@ input[type=checkbox]{-webkit-appearance:auto;appearance:auto;width:22px;min-heig
         <div id="places"></div>
         <datalist id="known"></datalist>
         <button type="button" class="plain" id="add-place">＋ 経由地を足す</button>
-        <label class="check"><input type="checkbox" id="round">往復</label>
+        <label class="check"><input type="checkbox" id="round">出発地に戻る（往復・1周）</label>
+        <p class="hint" id="route-view" role="status" style="margin:0 0 4px"></p>
         <label class="check"><input type="checkbox" id="highway" checked>高速道路を使った</label>
         <div id="toll-box" class="toll">
-          <label for="toll" id="toll-label">高速代（実際に払った金額）</label><input id="toll" inputmode="numeric" autocomplete="off" placeholder="0">
-          <label class="check"><input type="checkbox" id="toll-round">高速代も往復（2倍で計算）</label>
+          <span class="lab" id="toll-label">高速代（実際に払った金額）</span>
+          <div id="tolls"></div>
+          <button type="button" class="plain" id="add-toll" style="justify-self:start">＋ 高速代を足す</button>
+          <label class="check" id="toll-round-box"><input type="checkbox" id="toll-round">高速代も往復（2倍で計算）</label>
           <p id="toll-sum" class="sum" role="status" hidden></p>
-          <p class="hint" id="toll-round-hint" hidden>行きと帰りで金額が違うときは、チェックを外して合計を入れてください。</p>
+          <p class="hint" id="toll-round-hint" hidden>行きと帰りで金額が違うときは、チェックを外して1回ずつ入れてください。</p>
           <a class="link" href="https://search.w-nexco.co.jp/#SECTION01" target="_blank" rel="noopener noreferrer">高速料金を調べる（NEXCO西日本）↗</a>
           <p class="hint">出発・到着のICと、走った日時を入れて検索します。ETCで払った人は「ETC料金」、現金などは「通常料金」を見てください。まだ分からないときは空欄でOK。あとから足せます。</p>
           <div class="chips" id="pays" role="group" aria-label="高速代の払い方"></div>
@@ -209,11 +215,10 @@ function open(kind, item) {
   $('deduct-box').hidden = kind !== 'expense' || !data.others.length;
 
   let route = item ? item.route.replace('（距離は手入力）', '') : '';
-  $('round').checked = route.includes('（往復）');
   $('highway').checked = !route.includes('（下道）');
   route = route.replace('（往復）', '').replace('（下道）', '');
-  $('toll-round').checked = item ? item.tollRound || (item.tollLater && $('round').checked) : false;
-  $('toll').value = item && item.toll ? (item.tollRound ? item.toll / 2 : item.toll).toLocaleString('ja-JP') : (item && kind === 'distance' && $('highway').checked && !item.tollLater ? '0' : '');
+  const old = item && item.toll ? (item.tollRound ? [item.toll / 2] : item.tolls) : item && kind === 'distance' && $('highway').checked && !item.tollLater ? [0] : [''];
+  $('tolls').replaceChildren(); old.forEach(addToll);
   $('pays').replaceChildren(...['ETC', '現金など'].map(c => {
     const b = el('button', '', c); b.type = 'button'; b.setAttribute('aria-pressed', c === cur.pay);
     b.onclick = () => { cur.pay = c; [...$('pays').children].forEach(x => x.setAttribute('aria-pressed', x === b)); };
@@ -221,6 +226,10 @@ function open(kind, item) {
   }));
   $('places').replaceChildren();
   const ps = route ? route.split(' → ') : ['', ''];
+  /* 最後が出発地と同じなら「出発地に戻る」として開く。（往復）は以前の形の記録 */
+  $('round').checked = Boolean(item) && (item.route.includes('（往復）') || (ps.length > 2 && ps[0] === ps[ps.length - 1]));
+  if (ps.length > 2 && ps[0] === ps[ps.length - 1]) ps.pop();
+  $('toll-round').checked = Boolean(item) && (item.tollRound || (item.tollLater && $('round').checked));
   while (ps.length < 2) ps.push('');
   ps.forEach(p => addPlace(p)); namePlaces();
   const known = new Set(data.items.flatMap(i => i.route.replace(/（(往復|下道|距離は手入力)）/g, '').split(' → ')).filter(Boolean));
@@ -239,6 +248,25 @@ function addPlace(v, before) {
   row.append(i);
   $('places').insertBefore(row, before || null);
 }
+function addToll(v) {
+  const n = $('tolls').children.length, row = el('div', 'place'), i = el('input');
+  i.inputMode = 'numeric'; i.autocomplete = 'off'; i.placeholder = '0'; i.setAttribute('aria-label', '高速代' + (n ? '（' + (n + 1) + '回目）' : ''));
+  i.value = v === '' ? '' : v.toLocaleString('ja-JP');
+  i.oninput = kmYen; i.onblur = () => comma(i);
+  row.append(i);
+  if (n) { const b = el('button', '', '×'); b.type = 'button'; b.setAttribute('aria-label', 'この高速代を消す'); b.onclick = () => { row.remove(); kmYen(); }; row.append(b); }
+  $('tolls').append(row); return i;
+}
+const tollTexts = () => [...$('tolls').querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+/* 2倍にできるのは、経由地なしで出発地に戻り、高速代が1つだけのとき */
+const canDouble = () => $('round').checked && places().length < 3 && $('tolls').children.length === 1;
+const doubled = () => canDouble() && $('toll-round').checked;
+const comma = i => { const n = num(i.value); if (n) i.value = n.toLocaleString('ja-JP'); };
+/* 走る順。「出発地に戻る」なら最後に出発地を足す（自分で入れてあれば足さない） */
+function fullRoute() {
+  const p = places();
+  return $('round').checked && p.length > 1 && p[p.length - 1] !== p[0] ? [...p, p[0]] : p;
+}
 function namePlaces() {
   const rows = [...$('places').children];
   rows.forEach((r, n) => {
@@ -253,17 +281,20 @@ function namePlaces() {
 }
 const places = () => [...$('places').querySelectorAll('input')].map(i => i.value.trim().replace(/→/g, ' ')).filter(Boolean);
 /* ルートを変えたら前の計算結果は使えないので消す（手で入れた距離は残す） */
-function routeChanged() { if (!cur.manual) { $('km').value = ''; kmYen(); } $('found').textContent = ''; }
+function routeChanged() { if (!cur.manual) { $('km').value = ''; kmYen(); } $('found').textContent = ''; kmYen(); }
 function kmYen() {
   const km = Math.round(Number(half($('km').value)) * 10) / 10 || 0;
   $('km-yen').textContent = yen(Math.round(km * data.rate));
   $('km-rate').textContent = '（1kmあたり' + data.rate + '円）';
-  const one = cur.kind === 'distance' && $('highway').checked ? num($('toll').value) || 0 : 0, both = $('toll-round').checked;
-  const toll = both ? one * 2 : one;
+  const list = cur.kind === 'distance' && $('highway').checked ? tollTexts().map(t => num(t) || 0) : [], both = doubled();
+  const toll = list.reduce((a, b) => a + b, 0) * (both ? 2 : 1);
+  $('route-view').textContent = $('round').checked && places().length > 1 ? '走る順：' + fullRoute().join(' → ') : '';
   $('toll-label').textContent = both ? '高速代（片道の金額）' : '高速代（実際に払った金額）';
+  $('toll-round-box').hidden = !canDouble();
   $('toll-round-hint').hidden = !both;
-  $('toll-sum').hidden = !(both && one);
-  $('toll-sum').textContent = yen(one) + ' × 2 ＝ ' + yen(toll);
+  $('add-toll').hidden = both || $('tolls').children.length >= 10;
+  $('toll-sum').hidden = !(toll && (both || list.length > 1));
+  $('toll-sum').textContent = (both ? yen(list[0]) + ' × 2' : list.map(yen).join(' ＋ ')) + ' ＝ ' + yen(toll);
   $('with-toll').hidden = !toll;
   $('with-toll').textContent = '高速代 ' + yen(toll) + ' と合わせて ' + yen(Math.round(km * data.rate) + toll);
 }
@@ -296,19 +327,19 @@ $('new-distance').onclick = () => open('distance');
 $('back').onclick = () => home();
 $('deduct').onchange = deductHint;
 $('add-place').onclick = () => { addPlace('', $('places').lastElementChild); namePlaces(); };
-/* ルートを往復にしたら高速代も往復にそろえる（高速代だけ外すこともできる） */
-$('round').onchange = () => { if (!$('toll').value) $('toll-round').checked = $('round').checked; routeChanged(); kmYen(); };
+/* 出発地に戻るなら高速代も往復にそろえる。先に金額を入れてあるときは変えない */
+$('round').onchange = () => { if (!tollTexts().length) $('toll-round').checked = $('round').checked; routeChanged(); };
 $('toll-round').onchange = kmYen;
-$('highway').onchange = () => { tollBox(); routeChanged(); kmYen(); };
-$('toll').oninput = kmYen;
+$('add-toll').onclick = () => { addToll('').focus(); kmYen(); };
+$('highway').onchange = () => { tollBox(); routeChanged(); };
 $('km').oninput = () => { cur.manual = true; kmYen(); };
-['amount', 'toll'].forEach(k => $(k).onblur = () => { const n = num($(k).value); if (n) $(k).value = n.toLocaleString('ja-JP'); });
+$('amount').onblur = () => comma($('amount'));
 
 $('calc').onclick = () => {
   if (places().length < 2) return fail('出発地と到着地を入れてください');
   run($('calc'), '計算しています…', async () => {
-    const r = await call('apiDistance', { places: places(), highway: $('highway').checked });
-    $('km').value = Math.round(r.km * ($('round').checked ? 2 : 1) * 10) / 10; cur.manual = false; kmYen();
+    const r = await call('apiDistance', { places: fullRoute(), highway: $('highway').checked });
+    $('km').value = r.km; cur.manual = false; kmYen();
     $('found').textContent = '見つかった場所：' + r.found.join(' → ') + '（違うときは住所で入れ直してください）';
   });
 };
@@ -337,13 +368,13 @@ $('form').onsubmit = ev => {
     if (places().length < 2) return fail('出発地と到着地を入れてください');
     p.highway = $('highway').checked;
     if (p.highway) {
-      const t = $('toll').value.trim(), n = num(t);
-      if (t && !(Number.isInteger(n) && n >= 0)) return fail('高速代を確認してください');
-      if (!t && (cur.photo || cur.tollOnly)) return fail('高速代の金額を入れてください');
-      if (n > 0 && !cur.pay) return fail('高速代の払い方（ETC・現金など）を選んでください');
-      p.toll = t ? n : ''; p.tollPay = cur.pay; p.tollRound = $('toll-round').checked; p.photo = n > 0 ? cur.photo : '';
+      const t = tollTexts(), n = t.map(num), sum = n.reduce((a, b) => a + b, 0);
+      if (n.some(x => !(Number.isInteger(x) && x >= 0))) return fail('高速代を確認してください');
+      if (!t.length && (cur.photo || cur.tollOnly)) return fail('高速代の金額を入れてください');
+      if (sum > 0 && !cur.pay) return fail('高速代の払い方（ETC・現金など）を選んでください');
+      p.tolls = n; p.tollPay = cur.pay; p.tollRound = doubled(); p.photo = sum > 0 ? cur.photo : '';
     }
-    p.route = places().join(' → ') + ($('round').checked ? '（往復）' : '') + ($('highway').checked ? '' : '（下道）') + (cur.manual ? '（距離は手入力）' : '');
+    p.route = fullRoute().join(' → ') + ($('highway').checked ? '' : '（下道）') + (cur.manual ? '（距離は手入力）' : '');
   } else {
     p.amount = num($('amount').value);
     p.category = cur.category; p.title = $('title').value; p.deduct = $('deduct').value; p.photo = cur.photo;
